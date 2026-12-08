@@ -1,9 +1,15 @@
+-- xX_Xx Hub v93 - PARTE 1/2: execute ESTA primeiro. Nada aparece na tela.
+-- Depois execute a PARTE 2.
+getgenv().HUB_P1 = [==[
+if not game:IsLoaded() then game.Loaded:Wait() end
+
 -- ==================== SISTEMA DE KEY (PRIMEIRO) ====================
 local KEY_CORRETA = "157"
-local VERSAO_HUB = "v90" -- Mude aqui para v91, v92... a cada update
+local VERSAO_HUB = "v93" -- Mude aqui para v91, v92... a cada update
 local p = game.Players.LocalPlayer
 local PlayerGui = p:WaitForChild("PlayerGui")
 
+do
 local keyGui = Instance.new("ScreenGui", PlayerGui)
 keyGui.Name = "LorenzoKeySystem"
 keyGui.ResetOnSpawn = false
@@ -72,8 +78,10 @@ btnEntrar.MouseButton1Click:Connect(function()
 end)
 
 repeat task.wait() until keyAprovada
+end
 
 -- ==================== TELA PRETA DE INTRO ====================
+do
 local introGui = Instance.new("ScreenGui", PlayerGui)
 introGui.Name = "LorenzoIntroGui"
 introGui.DisplayOrder = 9999
@@ -117,6 +125,7 @@ for i = 0, 1, 0.08 do
 end
 
 introGui:Destroy()
+end
 
 -- ==================== ÁUDIO LOCAL DO HUB ====================
 local SoundService = game:GetService("SoundService")
@@ -211,15 +220,27 @@ local function FlingNoAlvo(alvoPlayer)
 	local alvoChar = alvoPlayer and alvoPlayer.Character
 	local alvoHrp = alvoChar and alvoChar:FindFirstChild("HumanoidRootPart")
 	local alvoHum = alvoChar and alvoChar:FindFirstChildOfClass("Humanoid")
-	if not hrp or not meuHum or not alvoHrp or not alvoHum then return end
+	if not hrp or not meuHum or not alvoHrp or not alvoHum then
+		warn("[xX_Xx Hub] fling: personagem meu ou do alvo não encontrado")
+		return
+	end
 
 	flingEmAndamento = true
 
 	task.spawn(function()
-		-- Salva a posição original e calcula 5 bonecos R6 acima (5 x 5 studs = 25 studs)
 		local posRetorno = hrp.CFrame + Vector3.new(0, 25, 0)
 		local alturaOriginal = Workspace.FallenPartsDestroyHeight
+		local motivo = "tempo esgotado"
 		pcall(function() Workspace.FallenPartsDestroyHeight = 0/0 end)
+
+		-- força sem colisão a cada passo de física (o jogo pode resetar em partida)
+		local conexaoColisao = RunService.Stepped:Connect(function()
+			for _, parte in ipairs(char:GetDescendants()) do
+				if parte:IsA("BasePart") then
+					parte.CanCollide = false
+				end
+			end
+		end)
 
 		local bt = Instance.new("BodyThrust")
 		bt.Force = Vector3.new(9e9, 9e9, 9e9)
@@ -238,12 +259,14 @@ local function FlingNoAlvo(alvoPlayer)
 			local inicio = tick()
 			local angulo = 0
 
-			while tick() - inicio < 2.5 do
-				if not hrp.Parent or not alvoHrp.Parent or alvoHum.Health <= 0 then break end
-				if alvoHrp.AssemblyLinearVelocity.Magnitude > 400 then break end
-
-				for _, parte in ipairs(char:GetDescendants()) do
-					if parte:IsA("BasePart") then parte.CanCollide = false end
+			while tick() - inicio < 3.5 do
+				if not hrp.Parent then motivo = "meu personagem sumiu" break end
+				if not alvoHrp.Parent then motivo = "alvo sumiu" break end
+				if alvoHum.Health <= 0 then motivo = "alvo morreu" break end
+				-- só conta como sucesso depois de 0.4s, evita sair cedo demais
+				if tick() - inicio > 0.4 and alvoHrp.AssemblyLinearVelocity.Magnitude > 400 then
+					motivo = "alvo flingado"
+					break
 				end
 
 				local vel = alvoHrp.AssemblyLinearVelocity
@@ -268,8 +291,10 @@ local function FlingNoAlvo(alvoPlayer)
 			end
 		end)
 
-		-- Limpeza, reativação da colisão e teleporte para 5 bonecos R6 acima (25 studs)
+		warn("[xX_Xx Hub] fling terminou: " .. motivo)
+
 		pcall(function() bt:Destroy() end)
+		pcall(function() conexaoColisao:Disconnect() end)
 		pcall(function()
 			if char then
 				for _, parte in ipairs(char:GetDescendants()) do
@@ -326,7 +351,6 @@ local aguardandoTecla = false
 local temaAtual = "padrao"
 local painelIniciarFechado = true
 local caveiraVisivelAtiva = true
-local botoesHudEscondidos = false
 
 -- MM2 ESP & RECURSOS
 local mm2AssassinoAtivo = false
@@ -616,7 +640,7 @@ local abaInuteis = criarAreaConteudo()
 abaInuteis.CanvasSize = UDim2.new(0, 0, 0, 300)
 
 local abaConfig = criarAreaConteudo()
-abaConfig.CanvasSize = UDim2.new(0, 0, 0, 540)
+abaConfig.CanvasSize = UDim2.new(0, 0, 0, 585)
 
 -- ==================== PAINEL DAS ABAS ====================
 local sidebar = Instance.new("Frame", f)
@@ -721,8 +745,34 @@ titleButton.MouseButton1Click:Connect(function()
 end)
 
 -- ==================== APLICAÇÃO DE TEMAS ====================
+local function definirFundoTema(idImagem)
+	local fundo = f:FindFirstChild("FundoTema")
+	if not idImagem then
+		if fundo then fundo.Visible = false end
+		return
+	end
+	if not fundo then
+		fundo = Instance.new("ImageLabel")
+		fundo.Name = "FundoTema"
+		fundo.Size = UDim2.new(1, 0, 1, 0)
+		fundo.BackgroundTransparency = 1
+		fundo.ScaleType = Enum.ScaleType.Crop
+		fundo.ImageTransparency = 0.45
+		fundo.ZIndex = 3
+		fundo.Active = false
+		addCorner(fundo, 12)
+		fundo.Parent = f
+	end
+	fundo.Image = "rbxassetid://" .. idImagem
+	fundo.Visible = true
+end
+
 local function aplicarTema(nomeTema)
 	temaAtual = nomeTema
+	definirFundoTema(nil)
+	for _, btn in pairs(todosBotoes) do
+		btn.BackgroundTransparency = 0
+	end
 	painelRgbAtivo = false
 	if nomeTema == "hacker" then
 		corPainelAtual = Color3.fromRGB(0, 255, 0)
@@ -756,6 +806,32 @@ local function aplicarTema(nomeTema)
 			btn.BackgroundColor3 = Color3.fromRGB(40, 0, 0)
 			btn.TextColor3 = Color3.fromRGB(255, 0, 51)
 			btn.Font = Enum.Font.SourceSansBold
+		end
+	elseif nomeTema == "cachorro" then
+		corPainelAtual = Color3.fromRGB(255, 170, 0)
+		f.BackgroundColor3 = Color3.fromRGB(25, 15, 5)
+		strokeMain.Color = Color3.fromRGB(255, 170, 0)
+		titulo.TextColor3 = Color3.fromRGB(255, 170, 0)
+		titulo.Font = Enum.Font.GothamBold
+		definirFundoTema("113988232400641")
+		for _, btn in pairs(todosBotoes) do
+			btn.BackgroundColor3 = Color3.fromRGB(50, 30, 10)
+			btn.BackgroundTransparency = 0.35
+			btn.TextColor3 = Color3.fromRGB(255, 210, 130)
+			btn.Font = Enum.Font.GothamBold
+		end
+	elseif nomeTema == "hst" then
+		corPainelAtual = Color3.fromRGB(255, 255, 255)
+		f.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		strokeMain.Color = Color3.fromRGB(255, 255, 255)
+		titulo.TextColor3 = Color3.fromRGB(255, 255, 255)
+		titulo.Font = Enum.Font.GothamBold
+		definirFundoTema("137794428472423")
+		for _, btn in pairs(todosBotoes) do
+			btn.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+			btn.BackgroundTransparency = 0.35
+			btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			btn.Font = Enum.Font.GothamBold
 		end
 	elseif nomeTema == "padrao" then
 		painelRgbAtivo = true
@@ -1489,6 +1565,14 @@ xpcall(function()
 			local meuHum = meuChar and meuChar:FindFirstChildOfClass("Humanoid")
 			if not hrp or not meuHum or meuHum.Health <= 0 then continue end
 			if detectarPapelMM2(p) ~= "Murderer" then continue end
+]==]
+print("[xX_Xx Hub] Parte 1 carregada. Agora execute a Parte 2.")-- xX_Xx Hub v93 - PARTE 2/2: execute DEPOIS da Parte 1.
+local P1 = getgenv().HUB_P1
+if type(P1) ~= "string" then
+	warn("[xX_Xx Hub] Execute a PARTE 1 primeiro.")
+	return
+end
+local P2 = [==[
 
 			local alvoPlr = acharAlvoNaFrente(hrp, meuChar, FACA_ALCANCE, FACA_CONE, true)
 			if not alvoPlr then continue end
@@ -1528,7 +1612,7 @@ xpcall(function()
 	end)
 
 	-- ===================== MENU (ABA MURDER MYSTERY) + BOTÕES NA TELA =====================
-	abaMm2.CanvasSize = UDim2.new(0, 0, 0, 805)
+	abaMm2.CanvasSize = UDim2.new(0, 0, 0, 1000)
 
 	local function criarRotulo(txt, y)
 		local l = Instance.new("TextLabel", abaMm2)
@@ -1585,6 +1669,10 @@ xpcall(function()
 	local btnTelaAura = criarBtn(abaMm2, "🗡️ Botão na tela: Kill Aura Murder: OFF", UDim2.new(0, 0, 0, 711))
 	local btnMoveisAssassino = criarBtn(abaMm2, "Botões móveis (Assassino): OFF", UDim2.new(0, 0, 0, 746))
 
+	criarRotulo("--- GERAL ---", 782)
+	local btnTelaLobby = criarBtn(abaMm2, "Botão na tela: TP até o lobby: OFF", UDim2.new(0, 0, 0, 804))
+	local btnMoveisGeral = criarBtn(abaMm2, "Botões móveis (Geral): OFF", UDim2.new(0, 0, 0, 839))
+
 	local function setKillAura(v)
 		MM2Novo.killAura = v
 		visual(killAuraBtn, "🗡️ Kill Aura Murder", v)
@@ -1599,15 +1687,35 @@ xpcall(function()
 
 	-- Botões flutuantes (arrastáveis quando "Botões móveis" do grupo está ON)
 	local flutuantes = {}
-	local moveis = { xerife = false, assassino = false }
+	local moveis = { xerife = false, assassino = false, geral = false }
 
-	local function criarFlutuante(emoji, grupo, indice, pegar, alternar)
+	local function criarFlutuante(icone, grupo, indice, pegar, alternar)
 		local b = Instance.new("TextButton")
 		b.Name = "BotaoFlutuanteMM2"
 		b.Size = UDim2.new(0, 58, 0, 58)
-		local colunaX = (grupo == "assassino") and -138 or -72
+		local colunaX = -72
+		if grupo == "assassino" then
+			colunaX = -138
+		elseif grupo == "geral" then
+			colunaX = -204
+		end
 		b.Position = UDim2.new(1, colunaX, 0, 60 + (indice - 1) * 64)
-		b.Text = emoji
+		if type(icone) == "table" then
+			b.Text = ""
+			local img = Instance.new("ImageLabel")
+			img.Name = "Icone"
+			img.BackgroundTransparency = 1
+			img.AnchorPoint = Vector2.new(0.5, 0.5)
+			img.Position = UDim2.new(0.5, 0, 0.5, 0)
+			img.Size = UDim2.new(0.7, 0, 0.7, 0)
+			img.Image = "rbxassetid://" .. icone.imagem
+			img.ScaleType = Enum.ScaleType.Fit
+			img.ZIndex = 21
+			img.Active = false
+			img.Parent = b
+		else
+			b.Text = icone
+		end
 		b.TextScaled = true
 		b.Font = Enum.Font.GothamBold
 		b.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -1627,7 +1735,11 @@ xpcall(function()
 
 		b.MouseButton1Click:Connect(function()
 			if moveis[grupo] then return end -- modo mover: toque não liga/desliga
-			alternar(not pegar())
+			if pegar then
+				alternar(not pegar())
+			else
+				alternar()
+			end
 		end)
 
 		local fl = { btn = b, grupo = grupo, pegar = pegar }
@@ -1647,6 +1759,14 @@ xpcall(function()
 		function() return autoKillAllMurderAtivo end, setKillAll)
 	local flAura = criarFlutuante("🗡️", "assassino", 3,
 		function() return MM2Novo.killAura end, setKillAura)
+		local flLobby = criarFlutuante("🏠", "geral", 1, nil, function()
+			local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				hrp.AssemblyAngularVelocity = Vector3.zero
+				hrp.CFrame = CFrame.new(COORDENADA_LOBBY)
+			end
+		end)
 
 	local function ligarMenuTela(menuBtn, textoBase, fl)
 		menuBtn.MouseButton1Click:Connect(function()
@@ -1660,6 +1780,7 @@ xpcall(function()
 	ligarMenuTela(btnTelaFaca, "🔪 Botão na tela: Tacar a Faca", flFaca)
 	ligarMenuTela(btnTelaKillAll, "☠️🔪 Botão na tela: Auto Kill Murder All", flKillAll)
 	ligarMenuTela(btnTelaAura, "🗡️ Botão na tela: Kill Aura Murder", flAura)
+	ligarMenuTela(btnTelaLobby, "Botão na tela: TP até o lobby", flLobby)
 
 	local function aplicarMoveis(grupo, v)
 		moveis[grupo] = v
@@ -1678,12 +1799,17 @@ xpcall(function()
 		visual(btnMoveisAssassino, "Botões móveis (Assassino)", moveis.assassino)
 	end)
 
+	btnMoveisGeral.MouseButton1Click:Connect(function()
+		aplicarMoveis("geral", not moveis.geral)
+		visual(btnMoveisGeral, "Botões móveis (Geral)", moveis.geral)
+	end)
+
 	-- Mantém a cor dos botões na tela igual ao estado real da função (ligada = vermelho)
 	task.spawn(function()
 		while true do
 			task.wait(0.15)
 			for _, fl in ipairs(flutuantes) do
-				fl.btn.BackgroundColor3 = fl.pegar() and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(25, 25, 25)
+				fl.btn.BackgroundColor3 = (fl.pegar and fl.pegar()) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(25, 25, 25)
 			end
 		end
 	end)
@@ -1694,7 +1820,7 @@ end)
 -- ==================== SPIN (GIRAR O BONECO) - ABA JOGADOR (NOVO) ====================
 -- Dentro de uma função própria para não estourar o limite de variáveis locais do script.
 xpcall(function()
-	local GRAUS_POR_SEGUNDO_POR_NIVEL = 10 -- nível 100 = 1000 graus/s (~2,8 voltas por segundo)
+	local GRAUS_POR_SEGUNDO_POR_NIVEL = 10 -- nível 670 = 6700 graus/s (~18,6 voltas por segundo)
 	local nivel = 0
 	local autoRotateOriginal = nil
 
@@ -1708,12 +1834,17 @@ xpcall(function()
 	end
 
 	spinMais.MouseButton1Click:Connect(function()
-		nivel = math.min(nivel + 10, 100)
+		nivel = math.min(nivel + 10, 670)
 		atualizarTexto()
 	end)
 
 	spinMenos.MouseButton1Click:Connect(function()
 		nivel = math.max(nivel - 10, 0)
+		atualizarTexto()
+	end)
+
+	spinLabel.MouseButton1Click:Connect(function()
+		nivel = 0
 		atualizarTexto()
 	end)
 
@@ -1735,6 +1866,270 @@ xpcall(function()
 	end)
 end, function(erro)
 	warn("[xX_Xx Hub] erro na função Spin: " .. tostring(erro))
+end)
+
+-- ==================== FLOAT + GRAVIDADE - ABA JOGADOR (NOVO) ====================
+-- Dentro de uma função própria para não estourar o limite de variáveis locais do script.
+xpcall(function()
+	local MAX_PLATAFORMAS = 40                    -- passa disso, apaga a mais antiga
+	local TAM_PLATAFORMA = Vector3.new(12, 1, 12)
+	local GRAVIDADE_MAX = 670
+	local PASSO_GRAVIDADE = 10
+
+	local floatAtivo = false
+	local plataformaAtiva = nil
+	local plataformas = {}
+	local gravidadeOriginal = Workspace.Gravity
+	local gravidade = gravidadeOriginal
+	local gravidadeModificada = false
+
+	local floatBtn = criarBtn(abaJogador, "Float: OFF", UDim2.new(0, 0, 0, 490))
+	local gravLabel = criarBtn(abaJogador, "Gravidade: " .. math.floor(gravidade + 0.5) .. " (toque p/ resetar)", UDim2.new(0, 0, 0, 522))
+	local gravMenos = criarBtn(abaJogador, "-", UDim2.new(0, 0, 0, 554), UDim2.new(0.5, -4, 0, 28))
+	local gravMais = criarBtn(abaJogador, "+", UDim2.new(0.5, 4, 0, 554), UDim2.new(0.5, -4, 0, 28))
+
+	-- ===== FLOAT =====
+	local function limparPlataformas()
+		for _, parte in ipairs(plataformas) do
+			pcall(function() parte:Destroy() end)
+		end
+		plataformas = {}
+		plataformaAtiva = nil
+	end
+
+	-- Cria a plataforma invisível embaixo dos pés (só existe no seu cliente)
+	local function criarPlataforma()
+		local char = p.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local h = char and char:FindFirstChildOfClass("Humanoid")
+		if not hrp or not h then return end
+
+		local alturaPes
+		if h.RigType == Enum.HumanoidRigType.R6 then
+			alturaPes = 3
+		else
+			alturaPes = h.HipHeight + hrp.Size.Y / 2
+		end
+
+		local y = hrp.Position.Y - alturaPes - TAM_PLATAFORMA.Y / 2
+		local parte = Instance.new("Part")
+		parte.Name = "FloatPlat"
+		parte.Size = TAM_PLATAFORMA
+		parte.Anchored = true
+		parte.CanCollide = true
+		parte.CastShadow = false
+		parte.Transparency = 1
+		parte.CFrame = CFrame.new(hrp.Position.X, y, hrp.Position.Z)
+		parte.Parent = Workspace
+
+		table.insert(plataformas, parte)
+		plataformaAtiva = parte
+		if #plataformas > MAX_PLATAFORMAS then
+			local velha = table.remove(plataformas, 1)
+			pcall(function() velha:Destroy() end)
+		end
+	end
+
+	-- A cada pulo: espera subir, espera chegar no topo e cria a plataforma ali.
+	-- Aí você cai em cima dela, pula de novo e cria a próxima mais alta.
+	UIS.JumpRequest:Connect(function()
+		if not floatAtivo then return end
+		task.spawn(function()
+			local char = p.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if not hrp then return end
+
+			local inicio = tick()
+			local subiu = false
+			while floatAtivo and tick() - inicio < 1.5 do
+				if not hrp.Parent then return end
+				local vy = hrp.AssemblyLinearVelocity.Y
+				if not subiu then
+					if vy > 5 then
+						subiu = true
+					elseif tick() - inicio > 0.3 then
+						return -- o pulo não aconteceu
+					end
+				elseif vy <= 0 then
+					criarPlataforma()
+					return
+				end
+				RunService.Heartbeat:Wait()
+			end
+		end)
+	end)
+
+	floatBtn.MouseButton1Click:Connect(function()
+		floatAtivo = not floatAtivo
+		floatBtn.Text = floatAtivo and "Float: ON" or "Float: OFF"
+		floatBtn.BackgroundColor3 = floatAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(25, 25, 25)
+		if not floatAtivo then
+			limparPlataformas()
+		end
+	end)
+
+	-- A plataforma mais recente acompanha você enquanto estiver em cima dela (andar não faz cair)
+	RunService.Stepped:Connect(function()
+		if not floatAtivo or not plataformaAtiva or not plataformaAtiva.Parent then return end
+		local char = p.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local h = char and char:FindFirstChildOfClass("Humanoid")
+		if not hrp or not h then return end
+
+		local alturaPes
+		if h.RigType == Enum.HumanoidRigType.R6 then
+			alturaPes = 3
+		else
+			alturaPes = h.HipHeight + hrp.Size.Y / 2
+		end
+
+		local pesY = hrp.Position.Y - alturaPes
+		local topo = plataformaAtiva.Position.Y + TAM_PLATAFORMA.Y / 2
+		local diff = pesY - topo
+		if diff > -1.5 and diff < 5 then
+			plataformaAtiva.CFrame = CFrame.new(hrp.Position.X, plataformaAtiva.Position.Y, hrp.Position.Z)
+		end
+	end)
+
+	p.CharacterAdded:Connect(limparPlataformas)
+
+	-- ===== GRAVIDADE =====
+	local function atualizarGravTexto()
+		if gravidadeModificada then
+			gravLabel.Text = "Gravidade: " .. math.floor(gravidade + 0.5) .. " (toque p/ resetar)"
+			gravLabel.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
+		else
+			gravLabel.Text = "Gravidade: " .. math.floor(gravidadeOriginal + 0.5) .. " (toque p/ resetar)"
+			gravLabel.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+		end
+	end
+
+	gravMais.MouseButton1Click:Connect(function()
+		gravidade = math.min(gravidade + PASSO_GRAVIDADE, GRAVIDADE_MAX)
+		gravidadeModificada = true
+		pcall(function() Workspace.Gravity = gravidade end)
+		atualizarGravTexto()
+	end)
+
+	gravMenos.MouseButton1Click:Connect(function()
+		gravidade = math.max(gravidade - PASSO_GRAVIDADE, 0)
+		gravidadeModificada = true
+		pcall(function() Workspace.Gravity = gravidade end)
+		atualizarGravTexto()
+	end)
+
+	-- tocar no texto volta pra gravidade original do jogo
+	gravLabel.MouseButton1Click:Connect(function()
+		gravidade = gravidadeOriginal
+		gravidadeModificada = false
+		pcall(function() Workspace.Gravity = gravidadeOriginal end)
+		atualizarGravTexto()
+	end)
+
+	-- alguns jogos resetam a gravidade: isso mantém o valor que você escolheu
+	RunService.Heartbeat:Connect(function()
+		if gravidadeModificada and Workspace.Gravity ~= gravidade then
+			pcall(function() Workspace.Gravity = gravidade end)
+		end
+	end)
+end, function(erro)
+	warn("[xX_Xx Hub] erro em Float/Gravidade: " .. tostring(erro))
+end)
+
+-- ==================== ESP LINE POR PAPEL - ABA MM2 (NOVO) ====================
+xpcall(function()
+	local ativo = false
+	local emBaixo = true
+	local escondido = true
+	local CORES = {
+		Murderer = Color3.fromRGB(255, 0, 0),
+		Sheriff = Color3.fromRGB(0, 120, 255),
+		Innocent = Color3.fromRGB(0, 255, 0),
+	}
+
+	local rotulo = Instance.new("TextLabel", abaMm2)
+	rotulo.Size = UDim2.new(1, 0, 0, 20)
+	rotulo.Position = UDim2.new(0, 0, 0, 879)
+	rotulo.Text = "--- ESP LINE (por papel) ---"
+	rotulo.Font = Enum.Font.Code
+	rotulo.TextSize = 11
+	rotulo.TextColor3 = Color3.fromRGB(255, 255, 0)
+	rotulo.BackgroundTransparency = 1
+	rotulo.ZIndex = 5
+
+	local espLineMm2Btn = criarBtn(abaMm2, "ESP LINE: OFF", UDim2.new(0, 0, 0, 901))
+	local ladoBtn = criarBtn(abaMm2, "Linha: Em baixo", UDim2.new(0, 0, 0, 936))
+
+	local function esconderTudo()
+		for _, linha in pairs(mm2TracerLines) do
+			linha.Visible = false
+		end
+		escondido = true
+	end
+
+	espLineMm2Btn.MouseButton1Click:Connect(function()
+		ativo = not ativo
+		espLineMm2Btn.Text = ativo and "ESP LINE: ON" or "ESP LINE: OFF"
+		espLineMm2Btn.BackgroundColor3 = ativo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(25, 25, 25)
+		if not ativo then esconderTudo() end
+	end)
+
+	ladoBtn.MouseButton1Click:Connect(function()
+		emBaixo = not emBaixo
+		ladoBtn.Text = emBaixo and "Linha: Em baixo" or "Linha: Em cima"
+	end)
+
+	Pessoas.PlayerRemoving:Connect(function(plr)
+		local linha = mm2TracerLines[plr]
+		if linha then
+			pcall(function() linha:Remove() end)
+			mm2TracerLines[plr] = nil
+		end
+	end)
+
+	RunService.RenderStepped:Connect(function()
+		if not ativo then
+			if not escondido then esconderTudo() end
+			return
+		end
+		escondido = false
+
+		local cam = Workspace.CurrentCamera
+		if not cam then return end
+		local vp = cam.ViewportSize
+		local origem = Vector2.new(vp.X / 2, emBaixo and vp.Y or 0)
+
+		for _, plr in ipairs(Pessoas:GetPlayers()) do
+			if plr ~= p then
+				local char = plr.Character
+				local alvo = char and char:FindFirstChild("HumanoidRootPart")
+				local h = char and char:FindFirstChildOfClass("Humanoid")
+				local linha = mm2TracerLines[plr]
+
+				if alvo and h and h.Health > 0 then
+					if not linha then
+						linha = Drawing.new("Line")
+						linha.Thickness = 1.5
+						linha.Transparency = 1
+						mm2TracerLines[plr] = linha
+					end
+					local pos, naTela = cam:WorldToViewportPoint(alvo.Position)
+					if naTela then
+						linha.Color = CORES[detectarPapelMM2(plr)] or Color3.fromRGB(255, 255, 255)
+						linha.From = origem
+						linha.To = Vector2.new(pos.X, pos.Y)
+						linha.Visible = true
+					else
+						linha.Visible = false
+					end
+				elseif linha then
+					linha.Visible = false
+				end
+			end
+		end
+	end)
+end, function(erro)
+	warn("[xX_Xx Hub] erro no ESP LINE: " .. tostring(erro))
 end)
 
 -- ==================== CHAMS MM2 & LOOP ====================
@@ -1858,22 +2253,9 @@ toggleCaveiraBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-local esconderBotoesHudBtn = criarBtn(abaConfig, "Esconder Botões na Tela: OFF", UDim2.new(0, 0, 0, 92))
-esconderBotoesHudBtn.MouseButton1Click:Connect(function()
-	botoesHudEscondidos = not botoesHudEscondidos
-	esconderBotoesHudBtn.Text = botoesHudEscondidos and "Esconder Botões na Tela: ON" or "Esconder Botões na Tela: OFF"
-	esconderBotoesHudBtn.BackgroundColor3 = botoesHudEscondidos and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(25, 25, 25)
-	if titleButton then
-		titleButton.Visible = not botoesHudEscondidos
-	end
-	if botoesHudEscondidos then
-		f.Visible = false
-	end
-end)
-
 local lblTemas = Instance.new("TextLabel", abaConfig)
 lblTemas.Size = UDim2.new(1, 0, 0, 20)
-lblTemas.Position = UDim2.new(0, 0, 0, 128)
+lblTemas.Position = UDim2.new(0, 0, 0, 93)
 lblTemas.Text = "--- ESTILOS DE TEMA ---"
 lblTemas.Font = Enum.Font.Code
 lblTemas.TextSize = 12
@@ -1881,20 +2263,24 @@ lblTemas.TextColor3 = Color3.fromRGB(255, 255, 255)
 lblTemas.BackgroundTransparency = 1
 lblTemas.ZIndex = 5
 
-local btnTemaHacker = criarBtn(abaConfig, "💻 Tema Hacker", UDim2.new(0, 0, 0, 153))
-local btnTemaMinecraft = criarBtn(abaConfig, "⛏️ Tema Minecraft", UDim2.new(0, 0, 0, 188))
-local btnTemaTubers = criarBtn(abaConfig, "👺 Tema Tubers93", UDim2.new(0, 0, 0, 223))
-local btnTemaPadrao = criarBtn(abaConfig, "🔄 Tema Padrão (RGB)", UDim2.new(0, 0, 0, 258))
+local btnTemaHacker = criarBtn(abaConfig, "💻 Tema Hacker", UDim2.new(0, 0, 0, 118))
+local btnTemaMinecraft = criarBtn(abaConfig, "⛏️ Tema Minecraft", UDim2.new(0, 0, 0, 153))
+local btnTemaTubers = criarBtn(abaConfig, "👺 Tema Tubers93", UDim2.new(0, 0, 0, 188))
+local btnTemaCachorro = criarBtn(abaConfig, "🐶 Tema Cachorro (só proprietário)", UDim2.new(0, 0, 0, 223))
+local btnTemaHST = criarBtn(abaConfig, "💀 Tema HST", UDim2.new(0, 0, 0, 258))
+local btnTemaPadrao = criarBtn(abaConfig, "🔄 Tema Padrão (RGB)", UDim2.new(0, 0, 0, 293))
 
 btnTemaHacker.MouseButton1Click:Connect(function() aplicarTema("hacker") end)
 btnTemaMinecraft.MouseButton1Click:Connect(function() aplicarTema("minecraft") end)
 btnTemaTubers.MouseButton1Click:Connect(function() aplicarTema("tubers93") end)
 btnTemaPadrao.MouseButton1Click:Connect(function() aplicarTema("padrao") end)
+btnTemaCachorro.MouseButton1Click:Connect(function() aplicarTema("cachorro") end)
+btnTemaHST.MouseButton1Click:Connect(function() aplicarTema("hst") end)
 
-local corPainelBtn = criarBtn(abaConfig, "Cor do Painel: RGB 🌈", UDim2.new(0, 0, 0, 298))
+local corPainelBtn = criarBtn(abaConfig, "Cor do Painel: RGB 🌈", UDim2.new(0, 0, 0, 333))
 local subMenuCores = Instance.new("Frame", abaConfig)
 subMenuCores.Size = UDim2.new(1, 0, 0, 190)
-subMenuCores.Position = UDim2.new(0, 0, 0, 330)
+subMenuCores.Position = UDim2.new(0, 0, 0, 365)
 subMenuCores.BackgroundTransparency = 1
 subMenuCores.Visible = false
 subMenuCores.ZIndex = 5
@@ -2672,6 +3058,16 @@ excluir.MouseButton1Click:Connect(function()
 	for _, l in pairs(espTracerLines) do
 		if l then l:Remove() end
 	end
+	for _, l in pairs(mm2TracerLines) do
+		pcall(function() l:Remove() end)
+	end
 	fovCircle:Remove()
 	gui:Destroy()
 end)
+]==]
+local fn, err = loadstring(P1 .. P2)
+if not fn then
+	warn("[xX_Xx Hub] erro ao montar o script: " .. tostring(err))
+	return
+end
+fn()
